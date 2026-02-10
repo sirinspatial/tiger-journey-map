@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tiger's 600km Journey: Tadoba to Rajahmundry</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+        }
+        #map {
+            width: 100vw;
+            height: 100vh;
+        }
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            z-index: 1000;
+            max-width: 350px;
+        }
+        .info-panel h2 {
+            margin: 0 0 10px 0;
+            color: #d35400;
+            font-size: 20px;
+        }
+        .info-panel p {
+            margin: 5px 0;
+            font-size: 14px;
+            color: #2c3e50;
+        }
+        .stats {
+            background: #fef5e7;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            border-left: 4px solid #f39c12;
+        }
+        .controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px 25px;
+            border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            z-index: 1000;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        .btn {
+            background: #e67e22;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        .btn:hover {
+            background: #d35400;
+            transform: scale(1.05);
+        }
+        .btn:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+            transform: scale(1);
+        }
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .speed-control label {
+            font-size: 13px;
+            color: #2c3e50;
+            font-weight: bold;
+        }
+        .speed-control input {
+            width: 100px;
+        }
+        .tiger-icon {
+            font-size: 40px;
+            text-align: center;
+            filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.5));
+        }
+        .leaflet-popup-content-wrapper {
+            border-radius: 10px;
+        }
+        .leaflet-popup-content h3 {
+            margin: 0 0 10px 0;
+            color: #d35400;
+        }
+        .village-marker {
+            background: #3498db;
+            border: 3px solid #2980b9;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+        }
+        .start-marker {
+            background: #27ae60;
+            border: 3px solid #229954;
+        }
+        .end-marker {
+            background: #e74c3c;
+            border: 3px solid #c0392b;
+        }
+        .progress-text {
+            font-size: 14px;
+            color: #2c3e50;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <div class="info-panel">
+        <h2>🐅 The Wandering Tiger</h2>
+        <p><strong>From:</strong> Tadoba-Andhari Tiger Reserve, Maharashtra</p>
+        <p><strong>To:</strong> Kurmapuram, Andhra Pradesh</p>
+        <div class="stats">
+            <p><strong>📏 Distance:</strong> ~600 kilometers</p>
+            <p><strong>⏱️ Duration:</strong> 15 days (Jan 21 - Feb 6, 2026)</p>
+            <p><strong>🗺️ States crossed:</strong> 4 (MH, CG, TG, AP)</p>
+            <p><strong>🏘️ Villages passed:</strong> Multiple settlements</p>
+        </div>
+        <p style="font-size: 12px; font-style: italic; color: #7f8c8d; margin-top: 10px;">
+            Captured Feb 6, 2026 in Kurmapuram village. This extraordinary journey highlights the critical need for wildlife corridors.
+        </p>
+    </div>
+
+    <div class="controls">
+        <button id="playBtn" class="btn">▶ Start Animation</button>
+        <button id="pauseBtn" class="btn" disabled>⏸ Pause</button>
+        <button id="resetBtn" class="btn">↻ Reset</button>
+        <div class="speed-control">
+            <label>Speed:</label>
+            <input type="range" id="speedSlider" min="1" max="10" value="5" step="1">
+            <span id="speedValue">5x</span>
+        </div>
+        <span class="progress-text" id="progressText">Ready to start</span>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Initialize map centered on the route
+        const map = L.map('map').setView([18.5, 80.5], 7);
+
+        // Add tile layer with terrain
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 18
+        }).addTo(map);
+
+        // Route waypoints with actual villages mentioned in reports
+        const routePoints = [
+            { lat: 20.25, lng: 79.4, name: "Tadoba-Andhari Tiger Reserve", type: "start", date: "Jan 21, 2026", 
+              info: "Journey begins from Maharashtra's largest tiger reserve. Home to 90-100 tigers." },
+            
+            { lat: 20.1, lng: 80.0, name: "Chandrapur District", type: "transit", date: "Jan 22-23", 
+              info: "Crossed through buffer zones and agricultural fields." },
+            
+            { lat: 19.8, lng: 81.2, name: "Chhattisgarh Border", type: "transit", date: "Jan 24-25", 
+              info: "Entered Chhattisgarh, crossing forest patches and villages." },
+            
+            { lat: 19.2, lng: 81.5, name: "Eastern Chhattisgarh", type: "transit", date: "Jan 26-27", 
+              info: "Navigated through mining areas and degraded forests." },
+            
+            { lat: 18.8, lng: 80.2, name: "Telangana Entry", type: "transit", date: "Jan 28-29", 
+              info: "Crossed into Telangana through agricultural landscape." },
+            
+            { lat: 18.5, lng: 79.8, name: "Telangana Villages", type: "transit", date: "Jan 30-31", 
+              info: "Moved through rural settlements, avoiding human contact." },
+            
+            { lat: 17.8, lng: 80.5, name: "Andhra Pradesh Border", type: "transit", date: "Feb 1", 
+              info: "Entered Andhra Pradesh, approaching Godavari region." },
+            
+            { lat: 17.3, lng: 81.2, name: "Kesavaram Hills (Mandapeta)", type: "village", date: "Feb 4-5", 
+              info: "Spotted in Kesavaram Hills. Thermal drones deployed." },
+            
+            { lat: 17.28, lng: 81.78, name: "Tungapadu & Dawarapudi Villages", type: "village", date: "Feb 5", 
+              info: "Moved through Old Tungapadu, New Tungapadu, and surrounding areas." },
+            
+            { lat: 17.25, lng: 81.82, name: "Kurmapuram Village (Rayavaram)", type: "end", date: "Feb 6, 2026", 
+              info: "Captured near a lake after tranquilization. Tiger killed 8 cattle in 6 days here before capture." }
+        ];
+
+        // Create custom tiger icon
+        const tigerIcon = L.divIcon({
+            className: 'tiger-icon',
+            html: '🐅',
+            iconSize: [40, 40],
+            iconAnchor: [20, 20]
+        });
+
+        // Create markers for each point
+        const markers = [];
+        routePoints.forEach((point, index) => {
+            let markerClass = 'village-marker';
+            if (point.type === 'start') markerClass = 'start-marker';
+            if (point.type === 'end') markerClass = 'end-marker';
+            
+            const marker = L.circleMarker([point.lat, point.lng], {
+                radius: point.type === 'transit' ? 6 : 10,
+                fillColor: point.type === 'start' ? '#27ae60' : point.type === 'end' ? '#e74c3c' : '#3498db',
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.8
+            }).addTo(map);
+            
+            marker.bindPopup(`
+                <h3>${point.name}</h3>
+                <p><strong>Date:</strong> ${point.date}</p>
+                <p>${point.info}</p>
+                ${index > 0 ? `<p><em>~${Math.round(calculateDistance(routePoints[index-1], point))} km from previous point</em></p>` : ''}
+            `);
+            
+            markers.push(marker);
+        });
+
+        // Draw the path
+        const pathCoordinates = routePoints.map(p => [p.lat, p.lng]);
+        const pathLine = L.polyline(pathCoordinates, {
+            color: '#ff6b35',
+            weight: 4,
+            opacity: 0.7,
+            dashArray: '10, 10',
+            lineJoin: 'round'
+        }).addTo(map);
+
+        // Create animated tiger marker
+        let tigerMarker = L.marker([routePoints[0].lat, routePoints[0].lng], {
+            icon: tigerIcon,
+            zIndexOffset: 1000
+        }).addTo(map);
+
+        // Animation variables
+        let animationRunning = false;
+        let currentSegment = 0;
+        let progress = 0;
+        let animationSpeed = 5;
+        let animationFrame;
+
+        // Calculate distance between two points (rough approximation)
+        function calculateDistance(point1, point2) {
+            const R = 6371; // Earth's radius in km
+            const dLat = (point2.lat - point1.lat) * Math.PI / 180;
+            const dLng = (point2.lng - point1.lng) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                     Math.cos(point1.lat * Math.PI / 180) * Math.cos(point2.lat * Math.PI / 180) *
+                     Math.sin(dLng/2) * Math.sin(dLng/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Animate tiger movement
+        function animate() {
+            if (!animationRunning) return;
+
+            progress += 0.01 * animationSpeed;
+            
+            if (progress >= 1) {
+                progress = 0;
+                currentSegment++;
+                
+                if (currentSegment >= routePoints.length - 1) {
+                    // Animation complete
+                    animationRunning = false;
+                    document.getElementById('playBtn').disabled = false;
+                    document.getElementById('pauseBtn').disabled = true;
+                    document.getElementById('progressText').textContent = 'Journey Complete! 🎯';
+                    
+                    tigerMarker.bindPopup(`
+                        <h3>🐅 Journey Complete!</h3>
+                        <p><strong>Final Location:</strong> Kurmapuram Village</p>
+                        <p>The tiger was successfully captured here on Feb 6, 2026.</p>
+                        <p><strong>Total Distance:</strong> ~600 km</p>
+                        <p><strong>Duration:</strong> 15 days</p>
+                    `).openPopup();
+                    
+                    return;
+                }
+            }
+
+            // Interpolate position
+            const start = routePoints[currentSegment];
+            const end = routePoints[currentSegment + 1];
+            const lat = start.lat + (end.lat - start.lat) * progress;
+            const lng = start.lng + (end.lng - start.lng) * progress;
+            
+            tigerMarker.setLatLng([lat, lng]);
+            
+            // Update progress text
+            const totalProgress = ((currentSegment + progress) / (routePoints.length - 1) * 100).toFixed(0);
+            document.getElementById('progressText').textContent = 
+                `Day ${Math.floor((currentSegment + progress) * 1.5) + 1} • ${totalProgress}% complete`;
+
+            animationFrame = requestAnimationFrame(animate);
+        }
+
+        // Controls
+        document.getElementById('playBtn').addEventListener('click', () => {
+            animationRunning = true;
+            document.getElementById('playBtn').disabled = true;
+            document.getElementById('pauseBtn').disabled = false;
+            animate();
+        });
+
+        document.getElementById('pauseBtn').addEventListener('click', () => {
+            animationRunning = false;
+            document.getElementById('playBtn').disabled = false;
+            document.getElementById('pauseBtn').disabled = true;
+            if (animationFrame) cancelAnimationFrame(animationFrame);
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            animationRunning = false;
+            currentSegment = 0;
+            progress = 0;
+            tigerMarker.setLatLng([routePoints[0].lat, routePoints[0].lng]);
+            document.getElementById('playBtn').disabled = false;
+            document.getElementById('pauseBtn').disabled = true;
+            document.getElementById('progressText').textContent = 'Ready to start';
+            if (animationFrame) cancelAnimationFrame(animationFrame);
+        });
+
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+            animationSpeed = e.target.value;
+            document.getElementById('speedValue').textContent = animationSpeed + 'x';
+        });
+
+        // Fit map to show entire route
+        map.fitBounds(pathLine.getBounds(), { padding: [50, 50] });
+    </script>
+</body>
+</html>
